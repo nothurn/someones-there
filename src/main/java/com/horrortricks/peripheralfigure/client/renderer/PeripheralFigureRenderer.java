@@ -27,6 +27,10 @@ public class PeripheralFigureRenderer extends LivingEntityRenderer<PeripheralFig
    }
 
    public void render(PeripheralFigureEntity entity, float entityYaw, float partialTicks, PoseStack poseStack, MultiBufferSource buffer, int packedLight) {
+      if (YourFaceRenderer.render(entity, partialTicks, poseStack, buffer, packedLight)) {
+         return;
+      }
+
       int effectiveLight = entity.isLightningSilhouette() ? LightTexture.pack(0, 0) : packedLight;
       super.render(entity, entityYaw, partialTicks, poseStack, buffer, effectiveLight);
    }
@@ -59,6 +63,9 @@ public class PeripheralFigureRenderer extends LivingEntityRenderer<PeripheralFig
 
       public void setupAnim(PeripheralFigureEntity entity, float limbSwing, float limbSwingAmount, float ageInTicks, float netHeadYaw, float headPitch) {
          super.setupAnim(entity, 0.0F, 0.0F, 0.0F, netHeadYaw, headPitch);
+         float tiltRad = (float) Math.toRadians(entity.getHeadTiltDegrees());
+         this.head.zRot = tiltRad;
+         this.hat.zRot = tiltRad;
       }
    }
 }

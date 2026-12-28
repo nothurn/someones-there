@@ -1,0 +1,8 @@
+{
+  "entity.peripheralfigure.peripheral_figure": "Gestalt",
+  "commands.peripheralfigure.no_targets": "In der Konsole musst du die Spieler dazuschreiben.",
+  "commands.peripheralfigure.no_client": "Das geht nur bei Spielern, die He's Watching 1.2.0 oder neuer installiert haben.",
+  "commands.peripheralfigure.behind.ready": "Drück F5. Er steht hinter %s von %s Spieler(n), wenn dort Platz für ihn ist.",
+  "commands.peripheralfigure.face.spawned": "%s von %s Spieler(n) können sich jetzt selbst sehen. Schau zur Seite.",
+  "commands.peripheralfigure.face.no_room": "Kein Platz für einen Doppelgänger. Er braucht Boden in 6 bis 10 Blöcken Entfernung und etwas Licht."
+}

@@ -1,5 +1,6 @@
 package com.horrortricks.peripheralfigure;
 
+import com.mojang.logging.LogUtils;
 import net.neoforged.neoforge.common.ModConfigSpec;
 import net.neoforged.neoforge.common.ModConfigSpec.BooleanValue;
 import net.neoforged.neoforge.common.ModConfigSpec.Builder;
@@ -8,26 +9,34 @@ import net.neoforged.neoforge.common.ModConfigSpec.IntValue;
 import net.neoforged.neoforge.common.ModConfigSpec.LongValue;
 
 public final class PeripheralFigureConfig {
+   public static final int CURRENT_SCHEMA_VERSION = 2;
+   public static final double DEFAULT_SPAWN_CHANCE_PER_TICK = 1.5E-4;
+   public static final long DEFAULT_SPAWN_COOLDOWN_TICKS = 4800L;
+   public static final int DEFAULT_MIN_LIGHT_LEVEL = 2;
+   public static final double DEFAULT_ALONE_SPAWN_CHANCE_MULTIPLIER = 1.6;
+   private static volatile boolean legacyDefaultsChecked;
+
    private static final Builder BUILDER = new Builder();
+   public static final IntValue CONFIG_SCHEMA_VERSION = BUILDER.comment(
+         "Internal schema version used to migrate legacy defaults once without overriding custom user settings."
+      )
+      .defineInRange("config_schema_version", 1, 1, 100);
    public static final BooleanValue ENABLED = BUILDER.comment("Master switch. If false, the figure never spawns.").define("enabled", true);
    public static final DoubleValue SPAWN_CHANCE_PER_TICK = BUILDER.comment(
          new String[]{
             "Chance, checked once per server tick (20 ticks/second) for each player, that the figure",
             "attempts to spawn near them - gated further by spawn_cooldown_ticks below so this alone",
-            "doesn't determine frequency. Default of 0.00005 averages roughly once every 16-17 minutes",
-            "of play per player, before the cooldown floor is even considered."
+            "doesn't determine frequency. Default of 0.00015 balances regular survival & multiplayer pacing."
          }
       )
-      .defineInRange("spawn_chance_per_tick", 5.0E-5, 0.0, 1.0);
+      .defineInRange("spawn_chance_per_tick", DEFAULT_SPAWN_CHANCE_PER_TICK, 0.0, 1.0);
    public static final LongValue SPAWN_COOLDOWN_TICKS = BUILDER.comment(
          new String[]{
-            "Minimum ticks that must pass after a figure spawns (whether it was looked at, timed out,",
-            "or is still active) before another attempt can succeed for the same player. Default of",
-            "6000 is 5 real-world minutes - a floor under spawn_chance_per_tick's randomness, not a",
-            "replacement for it."
+            "Minimum ticks that must pass after a figure actually spawns before another attempt can",
+            "succeed for the same player. Default of 4800 is 4 real-world minutes."
          }
       )
-      .defineInRange("spawn_cooldown_ticks", 6000L, 0L, Long.MAX_VALUE);
+      .defineInRange("spawn_cooldown_ticks", DEFAULT_SPAWN_COOLDOWN_TICKS, 0L, Long.MAX_VALUE);
    public static final DoubleValue MIN_DISTANCE = BUILDER.comment("Minimum distance (blocks) from the player the figure can be placed.")
       .defineInRange("min_distance", 10.0, 1.0, 128.0);
    public static final DoubleValue MAX_DISTANCE = BUILDER.comment("Maximum distance (blocks) from the player the figure can be placed.")
@@ -63,11 +72,11 @@ public final class PeripheralFigureConfig {
    public static final IntValue MIN_LIGHT_LEVEL = BUILDER.comment(
          new String[]{
             "Minimum combined sky+block light level (0-15, vanilla's usual scale) required at a",
-            "candidate spawn position - rejected and retried at a different angle/distance if it's",
-            "too dark there to actually perceive the figure even with clear line of sight."
+            "candidate spawn position - default 2 allows moonlit night & torch-edge spawns while still",
+            "rejecting pitch-black voids."
          }
       )
-      .defineInRange("min_light_level", 6, 0, 15);
+      .defineInRange("min_light_level", DEFAULT_MIN_LIGHT_LEVEL, 0, 15);
    public static final DoubleValue MIN_DISTANCE_FROM_LAST_SPAWN = BUILDER.comment(
          new String[]{
             "A new spawn candidate is rejected if it's closer than this (blocks) to wherever the",
@@ -99,11 +108,11 @@ public final class PeripheralFigureConfig {
    public static final DoubleValue ALONE_SPAWN_CHANCE_MULTIPLIER = BUILDER.comment(
          new String[]{
             "spawn_chance_per_tick is multiplied by this while the player is alone (singleplayer, or",
-            "the only player currently online on a server) - default of 3.0 makes the figure noticeably",
-            "more frequent when there's nobody else around."
+            "the only player currently online on a server) - default of 1.6 keeps solo play tense",
+            "without starving multiplayer sessions."
          }
       )
-      .defineInRange("alone_spawn_chance_multiplier", 3.0, 0.1, 100.0);
+      .defineInRange("alone_spawn_chance_multiplier", DEFAULT_ALONE_SPAWN_CHANCE_MULTIPLIER, 0.1, 100.0);
    public static final DoubleValue ALONE_COOLDOWN_MULTIPLIER = BUILDER.comment(
          "spawn_cooldown_ticks is multiplied by this while alone - default of 0.5 halves the cooldown floor."
       )
@@ -168,9 +177,106 @@ public final class PeripheralFigureConfig {
          }
       )
       .defineInRange("linger_variant_cooldown_ticks", 216000L, 20L, Long.MAX_VALUE);
+   public static final BooleanValue WINDOW_WATCHER_ENABLED = BUILDER.comment(
+         "If true, when the player is indoors at night, the figure prefers standing 1-3 blocks outside a nearby glass window looking in."
+      )
+      .define("window_watcher_enabled", true);
+   public static final BooleanValue HEAD_TILT_ENABLED = BUILDER.comment(
+         "If true, spawned figures tilt their head subtly (default 14 degrees) when peeking around corners or windows."
+      )
+      .define("head_tilt_enabled", true);
+   public static final DoubleValue HEAD_TILT_DEGREES = BUILDER.comment(
+         "Subtle head roll angle in degrees for peeking silhouettes. Default 14.0."
+      )
+      .defineInRange("head_tilt_degrees", 14.0, 0.0, 30.0);
+   public static final BooleanValue BEHIND_YOU_ENABLED = BUILDER.comment(
+         new String[]{
+            "If true, he sometimes stands behind you when you switch to third person (F5). In first person nobody is there.",
+            "Needs the mod on the player's side as well. Turning it off in the player's own config works too."
+         }
+      )
+      .define("behind_you_enabled", true);
+   public static final DoubleValue BEHIND_YOU_CHANCE = BUILDER.comment(
+         "Chance that he is there when a player switches to third person, once behind_you_cooldown_ticks has passed."
+      )
+      .defineInRange("behind_you_chance", 0.3, 0.0, 1.0);
+   public static final LongValue BEHIND_YOU_COOLDOWN_TICKS = BUILDER.comment(
+         new String[]{
+            "Minimum ticks between two times a player sees him behind them. Default of 36000 is 30 real-world minutes.",
+            "New players start with half of it. After his closest visit he stays away three times as long, then starts from afar again."
+         }
+      )
+      .defineInRange("behind_you_cooldown_ticks", 36000L, 0L, Long.MAX_VALUE);
+   public static final DoubleValue BEHIND_YOU_FIRST_DISTANCE = BUILDER.comment(
+         "How far behind the player (blocks) he stands the first time. He comes closer every time he was seen."
+      )
+      .defineInRange("behind_you_first_distance", 6.0, 1.5, 12.0);
+   public static final DoubleValue BEHIND_YOU_CLOSEST_DISTANCE = BUILDER.comment(
+         "How far behind the player (blocks) he stands on his sixth and closest visit."
+      )
+      .defineInRange("behind_you_closest_distance", 1.5, 1.2, 12.0);
+   public static final BooleanValue YOUR_FACE_ENABLED = BUILDER.comment(
+         new String[]{
+            "If true, the figure very rarely looks exactly like the player who sees it, with skin, armor and held items.",
+            "It copies their head movement for a moment and is gone. Needs the mod on the player's side as well."
+         }
+      )
+      .define("your_face_enabled", true);
+   public static final DoubleValue YOUR_FACE_CHANCE = BUILDER.comment(
+         "Chance that a normal appearance looks like the player, once your_face_cooldown_ticks has passed."
+      )
+      .defineInRange("your_face_chance", 0.1, 0.0, 1.0);
+   public static final LongValue YOUR_FACE_COOLDOWN_TICKS = BUILDER.comment(
+         new String[]{
+            "Minimum ticks after a player looked at their double before it can come again. Default of 72000 is 1 real-world hour.",
+            "New players start with half of it."
+         }
+      )
+      .defineInRange("your_face_cooldown_ticks", 72000L, 0L, Long.MAX_VALUE);
+   public static final IntValue YOUR_FACE_LOOK_TICKS = BUILDER.comment(
+         "How long the double stays after the player looks at it. Default of 40 is 2 seconds."
+      )
+      .defineInRange("your_face_look_ticks", 40, 1, 200);
    public static final ModConfigSpec SPEC = BUILDER.build();
 
    private PeripheralFigureConfig() {
+   }
+
+   public static void migrateLegacyDefaultsIfNeeded() {
+      if (legacyDefaultsChecked || !SPEC.isLoaded()) {
+         return;
+      }
+
+      legacyDefaultsChecked = true;
+      int schemaVersion = CONFIG_SCHEMA_VERSION.get();
+      if (schemaVersion >= CURRENT_SCHEMA_VERSION) {
+         return;
+      }
+
+      if (MIN_LIGHT_LEVEL.get() == 6) {
+         MIN_LIGHT_LEVEL.set(DEFAULT_MIN_LIGHT_LEVEL);
+      }
+
+      // These three set the pace together. If one of them was changed, the others were kept on purpose.
+      if (Math.abs(SPAWN_CHANCE_PER_TICK.get() - 5.0E-5) < 1.0E-9
+         && SPAWN_COOLDOWN_TICKS.get() == 6000L
+         && Math.abs(ALONE_SPAWN_CHANCE_MULTIPLIER.get() - 3.0) < 1.0E-9) {
+         SPAWN_CHANCE_PER_TICK.set(DEFAULT_SPAWN_CHANCE_PER_TICK);
+         SPAWN_COOLDOWN_TICKS.set(DEFAULT_SPAWN_COOLDOWN_TICKS);
+         ALONE_SPAWN_CHANCE_MULTIPLIER.set(DEFAULT_ALONE_SPAWN_CHANCE_MULTIPLIER);
+      }
+
+      CONFIG_SCHEMA_VERSION.set(CURRENT_SCHEMA_VERSION);
+      try {
+         SPEC.save();
+      } catch (RuntimeException e) {
+         // A write-protected file must not stop the game. The new values apply anyway.
+         LogUtils.getLogger().warn("Could not save the updated defaults", e);
+      }
+   }
+
+   public static void resetMigrationFlag() {
+      legacyDefaultsChecked = false;
    }
 
    static {

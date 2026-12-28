@@ -1,3 +1,8 @@
 {
-  "entity.peripheralfigure.peripheral_figure": "Figure"
+  "entity.peripheralfigure.peripheral_figure": "Figure",
+  "commands.peripheralfigure.no_targets": "Say which players when you run this from the console.",
+  "commands.peripheralfigure.no_client": "This only works for players who have He's Watching 1.2.0 or newer installed.",
+  "commands.peripheralfigure.behind.ready": "Press F5. He stands behind %s of %s player(s) if there is room for him.",
+  "commands.peripheralfigure.face.spawned": "%s of %s player(s) can see themselves now. Look to the side.",
+  "commands.peripheralfigure.face.no_room": "No room for a double. It needs ground 6 to 10 blocks away and some light."
 }
